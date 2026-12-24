@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
   release:
     types: [published]
 
@@ -19,14 +20,16 @@ jobs:
         with:
           node-version: "22"
       - name: Typecheck TypeScript
-        run: npx --yes typescript@5.7.3 --project tsconfig.json --noEmit
+        run: npx --yes -p typescript@5.7.3 tsc --project tsconfig.json --noEmit
       - name: Bundle main.js with esbuild
         run: node build.mjs
       - name: Run unit, compliance & loopback API tests
         run: node test.mjs
       - name: Upload Obsidian release assets
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "${{ github.event.release.tag_name }}" main.js manifest.json styles.css --clobber
+          TAG="${{ github.event.release.tag_name }}"
+          if [ -z "$TAG" ]; then TAG="1.0.0"; fi
+          gh release upload "$TAG" main.js manifest.json styles.css --clobber
