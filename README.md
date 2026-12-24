@@ -41,3 +41,4 @@ If you want to sync one snippet library across Obsidian and your other apps, you
 ## License
 
 MIT — see [LICENSE](LICENSE).
+- **More Slashtype plugins:** [SiYuan](https://slashtype.co/siyuan) · [Flow Launcher (Windows)](https://github.com/founden-bot/slashtype-flow-launcher) · [PopClip (Mac)](https://slashtype.co/download/Slashtype.popclipextz)
