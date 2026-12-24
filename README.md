@@ -2,6 +2,8 @@
 
 Expand `/keyword` text snippets as you type in Obsidian on desktop and mobile, and optionally sync one library across macOS, Windows, Linux, iOS, Android, browsers, VS Code, JetBrains, Sublime Text, Neovim, Emacs, Slack, Gmail, and Outlook.
 
+![Slashtype for Obsidian preview](./preview.png)
+
 ## Features
 
 - **Offline first:** Works immediately after install with 8 ready-made Markdown snippets (`/meeting`, `/daily`, `/callout`, `/todo`, `/summary`, `/email`, `/date`, `/shrug`) and up to 20 free local snippets with no account required.
