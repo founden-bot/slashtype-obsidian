@@ -1,2 +1,41 @@
-# slashtype-obsidian
-Expand /keyword text snippets in Obsidian (desktop &amp; mobile) and optionally sync one library across Mac, Windows, browsers, and editors.
+# Slashtype for Obsidian
+
+Expand `/keyword` text snippets as you type in Obsidian on desktop and mobile, and optionally sync one library across macOS, Windows, Linux, iOS, Android, browsers, VS Code, JetBrains, Sublime Text, Neovim, Emacs, Slack, Gmail, and Outlook.
+
+## Features
+
+- **Offline first:** Works immediately after install with 8 ready-made Markdown snippets (`/meeting`, `/daily`, `/callout`, `/todo`, `/summary`, `/email`, `/date`, `/shrug`) and up to 20 free local snippets with no account required.
+- **Live `/keyword` expansion:** Expands at word boundaries while safely ignoring URLs (`https://example.com/date`), file paths (`src/date`), and Markdown code blocks / inline code.
+- **Prefix-safe matching:** If `/addr` and `/address` both exist, `/addr` waits for space or punctuation so you can keep typing `/address`.
+- **Dynamic placeholders:** `{date}`, `{time}`, `{datetime}`, `{filename}`, `{clipboard}`, `{selection}`, and `{cursor}` (places the editor cursor directly at `{cursor}` after expansion).
+- **Command Palette actions:**
+  - `Slashtype: Insert snippet` — fuzzy-search and insert any snippet
+  - `Slashtype: Expand keyword at cursor` — manually expand `/keyword` before the cursor
+  - `Slashtype: Save selection as snippet` — turn highlighted text into a reusable `/keyword`
+  - `Slashtype: Sync cloud library` — pull the latest snippets from your optional cloud library
+- **Desktop and mobile:** Zero Node.js dependencies; runs identically on macOS, Windows, Linux, iOS, and Android.
+
+## Optional cloud sync & network disclosure
+
+By default, this plugin makes **zero network requests** and stores your local snippets inside Obsidian's standard plugin `data.json`.
+
+If you want to sync one snippet library across Obsidian and your other apps, you can optionally paste a scoped read-and-add app key created at [slashtype.co/app/keys?app=obsidian](https://slashtype.co/app/keys?app=obsidian). When a key is configured:
+
+- The plugin sends authenticated requests only to `https://slashtype.co/api/v1/snippets` (`GET` to fetch your snippets, `POST` when you explicitly save a new snippet).
+- No note contents, vault metadata, telemetry, or analytics are ever sent.
+- You can disconnect at any time from Settings or revoke the key from your Slashtype account.
+
+## Installation
+
+### From Obsidian Community Plugins
+1. Open **Settings → Community plugins → Browse**.
+2. Search for **Slashtype** and select **Install**, then **Enable**.
+
+### Manual installation
+1. Download `Slashtype-Obsidian.zip` from [slashtype.co/obsidian](https://slashtype.co/obsidian) or the latest [GitHub Release](https://github.com/founden-bot/slashtype-obsidian/releases).
+2. Extract `main.js`, `manifest.json`, and `styles.css` into `<your-vault>/.obsidian/plugins/slashtype/`.
+3. Reload Obsidian and enable **Slashtype** in **Settings → Community plugins**.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
