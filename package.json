@@ -1,11 +1,16 @@
 {
   "name": "slashtype-obsidian",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Expand /keyword text snippets in your notes and optionally sync one library across desktop, browser, and mobile.",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
     "test": "node test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "obsidian": "^1.16.0",
+    "typescript": "^5.7.3"
   },
   "license": "MIT"
 }

@@ -78,6 +78,7 @@ try {
   const notices = [];
   const events = new Map();
   const commands = new Map();
+  let settingTab = null;
   let savedData = null;
 
   const mockObsidian = {
@@ -102,7 +103,9 @@ try {
       addCommand(cmd) {
         commands.set(cmd.id, cmd);
       }
-      addSettingTab() {}
+      addSettingTab(tab) {
+        settingTab = tab;
+      }
     },
     Modal: class Modal {},
     FuzzySuggestModal: class FuzzySuggestModal {},
@@ -151,6 +154,14 @@ try {
   const plugin = new PluginClass(app, manifest);
   await plugin.onload();
   assert(commands.has("expand-at-cursor") && commands.has("insert-snippet") && commands.has("save-snippet") && commands.has("sync-library"));
+  assert(settingTab && typeof settingTab.getSettingDefinitions === "function", "PluginSettingTab must implement getSettingDefinitions()");
+  const defs = settingTab.getSettingDefinitions();
+  assert.equal(defs.length, 3, "three declarative setting groups/lists");
+  assert.equal(settingTab.getControlValue("autoExpand"), true);
+  await settingTab.setControlValue("autoExpand", false);
+  assert.equal(plugin.settings.autoExpand, false);
+  await settingTab.setControlValue("autoExpand", true);
+  assert.equal(plugin.settings.autoExpand, true);
 
   // Helper mock Editor
   function makeEditor(lines, cursor) {

@@ -1,7 +1,7 @@
 {
   "id": "slashtype",
   "name": "Slashtype",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "1.4.0",
   "description": "Expand /keyword text snippets in your notes and optionally sync one library across desktop, browser, and mobile.",
   "author": "Slashtype",

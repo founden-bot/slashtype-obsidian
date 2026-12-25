@@ -10,6 +10,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build-and-test:
@@ -19,17 +21,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install devDependencies
+        run: npm install --no-audit --no-fund
       - name: Typecheck TypeScript
-        run: npx --yes -p typescript@5.7.3 tsc --project tsconfig.json --noEmit
+        run: npx tsc --project tsconfig.json --noEmit
       - name: Bundle main.js with esbuild
         run: node build.mjs
       - name: Run unit, compliance & loopback API tests
         run: node test.mjs
+      - name: Attest build provenance
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
       - name: Upload Obsidian release assets
         if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ github.event.release.tag_name }}"
-          if [ -z "$TAG" ]; then TAG="1.0.0"; fi
+          if [ -z "$TAG" ]; then TAG="$(node -p 'require("./manifest.json").version')"; fi
           gh release upload "$TAG" main.js manifest.json styles.css --clobber

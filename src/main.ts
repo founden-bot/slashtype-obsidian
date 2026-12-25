@@ -1,6 +1,7 @@
 import {
   App,
   Editor,
+  FuzzyMatch,
   FuzzySuggestModal,
   MarkdownFileInfo,
   Modal,
@@ -8,6 +9,7 @@ import {
   Plugin,
   PluginSettingTab,
   Setting,
+  SettingDefinitionItem,
   requestUrl,
 } from "obsidian";
 import {
@@ -47,10 +49,38 @@ const DEFAULT_SETTINGS: SlashtypeSettings = {
   lastSyncedAt: "",
 };
 
+function parseJsonSafe(raw: string): unknown {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function extractErrorMessage(parsed: unknown): string | null {
+  if (!parsed || typeof parsed !== "object") return null;
+  const err = (parsed as Record<string, unknown>).error;
+  return typeof err === "string" && err.trim() ? err.trim() : null;
+}
+
+function extractSnippetsArray(parsed: unknown): unknown[] {
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && typeof parsed === "object") {
+    const list = (parsed as Record<string, unknown>).snippets;
+    if (Array.isArray(list)) return list;
+  }
+  return [];
+}
+
 async function readClipboardIfNeeded(body: string): Promise<string> {
   if (!body.includes("{clipboard}")) return "";
   try {
-    if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+    if (
+      typeof navigator !== "undefined" &&
+      navigator.clipboard &&
+      typeof navigator.clipboard.readText === "function"
+    ) {
       return await navigator.clipboard.readText();
     }
   } catch {
@@ -121,7 +151,8 @@ export default class SlashtypePlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    const loaded = (await this.loadData()) as Partial<SlashtypeSettings> | null;
+    const raw: unknown = await this.loadData();
+    const loaded = raw && typeof raw === "object" ? (raw as Partial<SlashtypeSettings>) : null;
     const localSnippets =
       loaded && Array.isArray(loaded.localSnippets)
         ? normalizeSnippets(loaded.localSnippets)
@@ -129,9 +160,16 @@ export default class SlashtypePlugin extends Plugin {
     const cloudSnippets =
       loaded && Array.isArray(loaded.cloudSnippets) ? normalizeSnippets(loaded.cloudSnippets) : [];
     this.settings = {
-      autoExpand: loaded?.autoExpand ?? DEFAULT_SETTINGS.autoExpand,
-      skipCodeBlocks: loaded?.skipCodeBlocks ?? DEFAULT_SETTINGS.skipCodeBlocks,
-      apiBase: (loaded?.apiBase || DEFAULT_API_BASE).replace(/\/+$/, ""),
+      autoExpand:
+        typeof loaded?.autoExpand === "boolean" ? loaded.autoExpand : DEFAULT_SETTINGS.autoExpand,
+      skipCodeBlocks:
+        typeof loaded?.skipCodeBlocks === "boolean"
+          ? loaded.skipCodeBlocks
+          : DEFAULT_SETTINGS.skipCodeBlocks,
+      apiBase: (typeof loaded?.apiBase === "string" && loaded.apiBase
+        ? loaded.apiBase
+        : DEFAULT_API_BASE
+      ).replace(/\/+$/, ""),
       apiKey: typeof loaded?.apiKey === "string" ? loaded.apiKey.trim() : "",
       localSnippets,
       cloudSnippets,
@@ -182,8 +220,9 @@ export default class SlashtypePlugin extends Plugin {
     if (currentLine.slice(0, cursor.ch) !== lineBefore) return;
 
     const finalText = expanded.text + match.trailing;
-    const targetOffset =
-      match.snippet.text.includes("{cursor}") ? expanded.cursorOffset : finalText.length;
+    const targetOffset = match.snippet.text.includes("{cursor}")
+      ? expanded.cursorOffset
+      : finalText.length;
 
     this.expanding = true;
     try {
@@ -240,7 +279,9 @@ export default class SlashtypePlugin extends Plugin {
           { line: cursor.line, ch: replaceStartCh },
           { line: cursor.line, ch: replaceEndCh }
         );
-        editor.setCursor(offsetToEditorPos(cursor.line, replaceStartCh, expanded.text, expanded.cursorOffset));
+        editor.setCursor(
+          offsetToEditorPos(cursor.line, replaceStartCh, expanded.text, expanded.cursorOffset)
+        );
       } else {
         const from = editor.getCursor("from");
         if (selection) {
@@ -248,7 +289,9 @@ export default class SlashtypePlugin extends Plugin {
         } else {
           editor.replaceRange(expanded.text, from);
         }
-        editor.setCursor(offsetToEditorPos(from.line, from.ch, expanded.text, expanded.cursorOffset));
+        editor.setCursor(
+          offsetToEditorPos(from.line, from.ch, expanded.text, expanded.cursorOffset)
+        );
       }
     } finally {
       this.expanding = false;
@@ -275,15 +318,14 @@ export default class SlashtypePlugin extends Plugin {
         throw: false,
       });
 
+      const parsed = parseJsonSafe(res.text);
       if (res.status < 200 || res.status >= 300) {
-        const body = res.json as { error?: string } | null;
-        const msg = body?.error || `Sync failed (HTTP ${res.status}).`;
+        const msg = extractErrorMessage(parsed) || `Sync failed (HTTP ${res.status}).`;
         if (notify) new Notice(`Slashtype: ${msg}`);
         return { ok: false, count: 0, error: msg };
       }
 
-      const data = res.json as { snippets?: unknown[] } | unknown[];
-      const rawList = Array.isArray(data) ? data : data?.snippets ?? [];
+      const rawList = extractSnippetsArray(parsed);
       const snippets = normalizeSnippets(rawList);
       this.settings.cloudSnippets = snippets;
       this.settings.lastSyncedAt = new Date().toISOString();
@@ -299,7 +341,11 @@ export default class SlashtypePlugin extends Plugin {
     }
   }
 
-  async saveSnippet(rawKeyword: string, rawName: string, rawText: string): Promise<{ ok: boolean; error?: string }> {
+  async saveSnippet(
+    rawKeyword: string,
+    rawName: string,
+    rawText: string
+  ): Promise<{ ok: boolean; error?: string }> {
     const keyword = normalizeKeyword(rawKeyword);
     if (!keyword) {
       return { ok: false, error: "Keyword must start with / and use letters, numbers, ., _, or -." };
@@ -328,8 +374,11 @@ export default class SlashtypePlugin extends Plugin {
           throw: false,
         });
         if (res.status < 200 || res.status >= 300) {
-          const body = res.json as { error?: string } | null;
-          return { ok: false, error: body?.error || `Cloud save failed (HTTP ${res.status}).` };
+          const parsed = parseJsonSafe(res.text);
+          return {
+            ok: false,
+            error: extractErrorMessage(parsed) || `Cloud save failed (HTTP ${res.status}).`,
+          };
         }
         const next = this.settings.cloudSnippets.filter(
           (s) => s.keyword.toLowerCase() !== keyword.toLowerCase()
@@ -390,7 +439,7 @@ class SnippetPickerModal extends FuzzySuggestModal<Snippet> {
     return `${item.keyword} ${item.name} ${item.text}`;
   }
 
-  renderSuggestion(match: { item: Snippet }, el: HTMLElement & { createDiv: Function; createSpan: Function }): void {
+  renderSuggestion(match: FuzzyMatch<Snippet>, el: HTMLElement): void {
     const item = match.item;
     const row = el.createDiv({ cls: "slashtype-suggest-row" });
     const top = row.createDiv({ cls: "slashtype-suggest-top" });
@@ -427,10 +476,15 @@ class SaveSnippetModal extends Modal {
 
     const nameWrap = contentEl.createDiv({ cls: "slashtype-modal-field" });
     nameWrap.createEl("label", { text: "Name (optional)" });
-    const nameInput = nameWrap.createEl("input", { type: "text", attr: { placeholder: "Email signature" } });
+    const nameInput = nameWrap.createEl("input", {
+      type: "text",
+      attr: { placeholder: "Email signature" },
+    });
 
     const textWrap = contentEl.createDiv({ cls: "slashtype-modal-field" });
-    textWrap.createEl("label", { text: "Snippet text (supports {date}, {time}, {clipboard}, {cursor})" });
+    textWrap.createEl("label", {
+      text: "Snippet text (supports {date}, {time}, {clipboard}, {cursor})",
+    });
     const textArea = textWrap.createEl("textarea");
     textArea.value = this.initialText;
 
@@ -439,14 +493,16 @@ class SaveSnippetModal extends Modal {
     cancelBtn.addEventListener("click", () => this.close());
 
     const saveBtn = actions.createEl("button", { text: "Save snippet", cls: "mod-cta" });
-    saveBtn.addEventListener("click", async () => {
-      const res = await this.plugin.saveSnippet(kwInput.value, nameInput.value, textArea.value);
-      if (!res.ok) {
-        new Notice(res.error || "Could not save snippet.");
-        return;
-      }
-      new Notice(`Saved ${normalizeKeyword(kwInput.value) || kwInput.value}.`);
-      this.close();
+    saveBtn.addEventListener("click", () => {
+      void (async () => {
+        const res = await this.plugin.saveSnippet(kwInput.value, nameInput.value, textArea.value);
+        if (!res.ok) {
+          new Notice(res.error || "Could not save snippet.");
+          return;
+        }
+        new Notice(`Saved ${normalizeKeyword(kwInput.value) || kwInput.value}.`);
+        this.close();
+      })();
     });
   }
 
@@ -463,6 +519,164 @@ class SlashtypeSettingTab extends PluginSettingTab {
     this.plugin = plugin;
   }
 
+  private refreshTab(): void {
+    if (typeof this.update === "function") {
+      this.update();
+    } else {
+      this.display();
+    }
+  }
+
+  private openNewSnippetModal(): void {
+    const modal = new SaveSnippetModal(this.app, this.plugin, "");
+    const origClose = modal.onClose.bind(modal);
+    modal.onClose = () => {
+      origClose();
+      this.refreshTab();
+    };
+    modal.open();
+  }
+
+  getControlValue(key: string): unknown {
+    if (key === "autoExpand") return this.plugin.settings.autoExpand;
+    if (key === "skipCodeBlocks") return this.plugin.settings.skipCodeBlocks;
+    return undefined;
+  }
+
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    if (key === "autoExpand" && typeof value === "boolean") {
+      this.plugin.settings.autoExpand = value;
+      await this.plugin.saveSettings();
+    } else if (key === "skipCodeBlocks" && typeof value === "boolean") {
+      this.plugin.settings.skipCodeBlocks = value;
+      await this.plugin.saveSettings();
+    }
+  }
+
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    const connected = this.plugin.isConnected();
+    const snippets = this.plugin.getActiveSnippets();
+
+    return [
+      {
+        type: "group",
+        id: "expansion",
+        heading: "Expansion",
+        items: [
+          {
+            name: "Auto-expand /keyword as you type",
+            desc: "Automatically replace /keyword snippets as you type in notes. Keywords that start a longer keyword wait for space or punctuation.",
+            control: {
+              type: "toggle",
+              key: "autoExpand",
+              defaultValue: DEFAULT_SETTINGS.autoExpand,
+            },
+          },
+          {
+            name: "Skip code blocks and inline code",
+            desc: "Avoid expanding /keywords inside fenced code blocks and backtick spans.",
+            control: {
+              type: "toggle",
+              key: "skipCodeBlocks",
+              defaultValue: DEFAULT_SETTINGS.skipCodeBlocks,
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        id: "cloud-sync",
+        heading: "Cloud sync (optional)",
+        items: [
+          {
+            id: "api-key",
+            name: "Slashtype app key",
+            desc: "Optional. Create a scoped read-and-add key at slashtype.co/app/keys?app=obsidian to sync one library across desktop, browser, and mobile. Leave blank to stay 100% offline.",
+            render: (setting) => {
+              let draftKey = this.plugin.settings.apiKey;
+              setting
+                .addText((text) => {
+                  text.inputEl.type = "password";
+                  text
+                    .setPlaceholder("sla_...")
+                    .setValue(draftKey)
+                    .onChange((value) => {
+                      draftKey = value.trim();
+                    });
+                })
+                .addButton((btn) =>
+                  btn
+                    .setButtonText(this.plugin.isConnected() ? "Sync now" : "Connect")
+                    .setCta()
+                    .onClick(async () => {
+                      this.plugin.settings.apiKey = draftKey;
+                      await this.plugin.saveSettings();
+                      const res = await this.plugin.syncCloudLibrary(true);
+                      if (res.ok) this.refreshTab();
+                    })
+                );
+            },
+          },
+          {
+            id: "connection-status",
+            name: "Connection status",
+            desc: `Connected (${this.plugin.settings.cloudSnippets.length} cloud snippets${
+              this.plugin.settings.lastSyncedAt
+                ? `, synced ${this.plugin.settings.lastSyncedAt.slice(0, 16).replace("T", " ")} UTC`
+                : ""
+            }).`,
+            visible: () => this.plugin.isConnected(),
+            render: (setting) => {
+              setting.addButton((btn) =>
+                btn
+                  .setButtonText("Disconnect")
+                  .setDestructive()
+                  .onClick(async () => {
+                    this.plugin.settings.apiKey = "";
+                    this.plugin.settings.cloudSnippets = [];
+                    this.plugin.settings.lastSyncedAt = "";
+                    await this.plugin.saveSettings();
+                    new Notice("Slashtype disconnected. Using local offline snippets.");
+                    this.refreshTab();
+                  })
+              );
+            },
+          },
+        ],
+      },
+      {
+        type: "list",
+        id: "snippets",
+        heading: connected
+          ? `Snippets (${snippets.length} synced)`
+          : `Snippets (${snippets.length}/${FREE_LOCAL_LIMIT} offline)`,
+        emptyState: "No snippets yet. Add one to expand /keywords as you type.",
+        addItem: {
+          name: "New snippet",
+          action: () => {
+            this.openNewSnippetModal();
+          },
+        },
+        onDelete: connected
+          ? undefined
+          : (index) => {
+              const target = this.plugin.settings.localSnippets[index];
+              if (!target) return;
+              void (async () => {
+                await this.plugin.deleteLocalSnippet(target.keyword);
+                this.refreshTab();
+              })();
+            },
+        items: snippets.map((s) => ({
+          id: `snippet-${s.keyword.toLowerCase()}`,
+          name: s.name && s.name !== s.keyword ? `${s.keyword} — ${s.name}` : s.keyword,
+          desc: s.text.replace(/\n/g, " "),
+        })),
+      },
+    ];
+  }
+
+  /** Fallback renderer for Obsidian versions earlier than 1.13.0. */
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
@@ -471,7 +685,9 @@ class SlashtypeSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Auto-expand /keyword as you type")
-      .setDesc("Automatically replace /keyword snippets as you type in notes. Keywords that start a longer keyword wait for space or punctuation.")
+      .setDesc(
+        "Automatically replace /keyword snippets as you type in notes. Keywords that start a longer keyword wait for space or punctuation."
+      )
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.autoExpand).onChange(async (value) => {
           this.plugin.settings.autoExpand = value;
@@ -494,7 +710,9 @@ class SlashtypeSettingTab extends PluginSettingTab {
     let draftKey = this.plugin.settings.apiKey;
     new Setting(containerEl)
       .setName("Slashtype app key")
-      .setDesc("Optional. Create a scoped read-and-add key at slashtype.co/app/keys?app=obsidian to sync one library across desktop, browser, and mobile. Leave blank to stay 100% offline.")
+      .setDesc(
+        "Optional. Create a scoped read-and-add key at slashtype.co/app/keys?app=obsidian to sync one library across desktop, browser, and mobile. Leave blank to stay 100% offline."
+      )
       .addText((text) => {
         text.inputEl.type = "password";
         text
@@ -521,21 +739,20 @@ class SlashtypeSettingTab extends PluginSettingTab {
         .setName("Connection status")
         .setDesc(
           `Connected (${this.plugin.settings.cloudSnippets.length} cloud snippets${
-            this.plugin.settings.lastSyncedAt ? `, synced ${this.plugin.settings.lastSyncedAt.slice(0, 16).replace("T", " ")} UTC` : ""
+            this.plugin.settings.lastSyncedAt
+              ? `, synced ${this.plugin.settings.lastSyncedAt.slice(0, 16).replace("T", " ")} UTC`
+              : ""
           }).`
         )
         .addButton((btn) =>
-          btn
-            .setButtonText("Disconnect")
-            .setWarning()
-            .onClick(async () => {
-              this.plugin.settings.apiKey = "";
-              this.plugin.settings.cloudSnippets = [];
-              this.plugin.settings.lastSyncedAt = "";
-              await this.plugin.saveSettings();
-              new Notice("Slashtype disconnected. Using local offline snippets.");
-              this.display();
-            })
+          btn.setButtonText("Disconnect").onClick(async () => {
+            this.plugin.settings.apiKey = "";
+            this.plugin.settings.cloudSnippets = [];
+            this.plugin.settings.lastSyncedAt = "";
+            await this.plugin.saveSettings();
+            new Notice("Slashtype disconnected. Using local offline snippets.");
+            this.display();
+          })
         );
     }
 
@@ -550,13 +767,7 @@ class SlashtypeSettingTab extends PluginSettingTab {
       )
       .addButton((btn) =>
         btn.setButtonText("New snippet").onClick(() => {
-          const modal = new SaveSnippetModal(this.app, this.plugin, "");
-          const origClose = modal.onClose.bind(modal);
-          modal.onClose = () => {
-            origClose();
-            this.display();
-          };
-          modal.open();
+          this.openNewSnippetModal();
         })
       );
 
@@ -573,9 +784,11 @@ class SlashtypeSettingTab extends PluginSettingTab {
 
       if (!this.plugin.isConnected()) {
         const delBtn = row.createEl("button", { text: "Remove" });
-        delBtn.addEventListener("click", async () => {
-          await this.plugin.deleteLocalSnippet(s.keyword);
-          this.display();
+        delBtn.addEventListener("click", () => {
+          void (async () => {
+            await this.plugin.deleteLocalSnippet(s.keyword);
+            this.display();
+          })();
         });
       }
     }
