@@ -23,7 +23,7 @@ export interface AutoExpandMatch {
   trailing: string;
 }
 
-export const VERSION = "1.0.1";
+export const VERSION = "1.0.2";
 export const FREE_LOCAL_LIMIT = 20;
 export const DEFAULT_API_BASE = "https://slashtype.co";
 

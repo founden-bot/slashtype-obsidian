@@ -519,20 +519,12 @@ class SlashtypeSettingTab extends PluginSettingTab {
     this.plugin = plugin;
   }
 
-  private refreshTab(): void {
-    if (typeof this.update === "function") {
-      this.update();
-    } else {
-      this.display();
-    }
-  }
-
   private openNewSnippetModal(): void {
     const modal = new SaveSnippetModal(this.app, this.plugin, "");
     const origClose = modal.onClose.bind(modal);
     modal.onClose = () => {
       origClose();
-      this.refreshTab();
+      this.update();
     };
     modal.open();
   }
@@ -560,7 +552,6 @@ class SlashtypeSettingTab extends PluginSettingTab {
     return [
       {
         type: "group",
-        id: "expansion",
         heading: "Expansion",
         items: [
           {
@@ -585,11 +576,9 @@ class SlashtypeSettingTab extends PluginSettingTab {
       },
       {
         type: "group",
-        id: "cloud-sync",
         heading: "Cloud sync (optional)",
         items: [
           {
-            id: "api-key",
             name: "Slashtype app key",
             desc: "Optional. Create a scoped read-and-add key at slashtype.co/app/keys?app=obsidian to sync one library across desktop, browser, and mobile. Leave blank to stay 100% offline.",
             render: (setting) => {
@@ -612,13 +601,12 @@ class SlashtypeSettingTab extends PluginSettingTab {
                       this.plugin.settings.apiKey = draftKey;
                       await this.plugin.saveSettings();
                       const res = await this.plugin.syncCloudLibrary(true);
-                      if (res.ok) this.refreshTab();
+                      if (res.ok) this.update();
                     })
                 );
             },
           },
           {
-            id: "connection-status",
             name: "Connection status",
             desc: `Connected (${this.plugin.settings.cloudSnippets.length} cloud snippets${
               this.plugin.settings.lastSyncedAt
@@ -637,7 +625,7 @@ class SlashtypeSettingTab extends PluginSettingTab {
                     this.plugin.settings.lastSyncedAt = "";
                     await this.plugin.saveSettings();
                     new Notice("Slashtype disconnected. Using local offline snippets.");
-                    this.refreshTab();
+                    this.update();
                   })
               );
             },
@@ -646,7 +634,6 @@ class SlashtypeSettingTab extends PluginSettingTab {
       },
       {
         type: "list",
-        id: "snippets",
         heading: connected
           ? `Snippets (${snippets.length} synced)`
           : `Snippets (${snippets.length}/${FREE_LOCAL_LIMIT} offline)`,
@@ -664,133 +651,14 @@ class SlashtypeSettingTab extends PluginSettingTab {
               if (!target) return;
               void (async () => {
                 await this.plugin.deleteLocalSnippet(target.keyword);
-                this.refreshTab();
+                this.update();
               })();
             },
         items: snippets.map((s) => ({
-          id: `snippet-${s.keyword.toLowerCase()}`,
           name: s.name && s.name !== s.keyword ? `${s.keyword} — ${s.name}` : s.keyword,
           desc: s.text.replace(/\n/g, " "),
         })),
       },
     ];
-  }
-
-  /** Fallback renderer for Obsidian versions earlier than 1.13.0. */
-  display(): void {
-    const { containerEl } = this;
-    containerEl.empty();
-
-    new Setting(containerEl).setName("Expansion").setHeading();
-
-    new Setting(containerEl)
-      .setName("Auto-expand /keyword as you type")
-      .setDesc(
-        "Automatically replace /keyword snippets as you type in notes. Keywords that start a longer keyword wait for space or punctuation."
-      )
-      .addToggle((toggle) =>
-        toggle.setValue(this.plugin.settings.autoExpand).onChange(async (value) => {
-          this.plugin.settings.autoExpand = value;
-          await this.plugin.saveSettings();
-        })
-      );
-
-    new Setting(containerEl)
-      .setName("Skip code blocks and inline code")
-      .setDesc("Avoid expanding /keywords inside fenced code blocks and backtick spans.")
-      .addToggle((toggle) =>
-        toggle.setValue(this.plugin.settings.skipCodeBlocks).onChange(async (value) => {
-          this.plugin.settings.skipCodeBlocks = value;
-          await this.plugin.saveSettings();
-        })
-      );
-
-    new Setting(containerEl).setName("Cloud sync (optional)").setHeading();
-
-    let draftKey = this.plugin.settings.apiKey;
-    new Setting(containerEl)
-      .setName("Slashtype app key")
-      .setDesc(
-        "Optional. Create a scoped read-and-add key at slashtype.co/app/keys?app=obsidian to sync one library across desktop, browser, and mobile. Leave blank to stay 100% offline."
-      )
-      .addText((text) => {
-        text.inputEl.type = "password";
-        text
-          .setPlaceholder("sla_...")
-          .setValue(draftKey)
-          .onChange((value) => {
-            draftKey = value.trim();
-          });
-      })
-      .addButton((btn) =>
-        btn
-          .setButtonText(this.plugin.isConnected() ? "Sync now" : "Connect")
-          .setCta()
-          .onClick(async () => {
-            this.plugin.settings.apiKey = draftKey;
-            await this.plugin.saveSettings();
-            const res = await this.plugin.syncCloudLibrary(true);
-            if (res.ok) this.display();
-          })
-      );
-
-    if (this.plugin.isConnected()) {
-      new Setting(containerEl)
-        .setName("Connection status")
-        .setDesc(
-          `Connected (${this.plugin.settings.cloudSnippets.length} cloud snippets${
-            this.plugin.settings.lastSyncedAt
-              ? `, synced ${this.plugin.settings.lastSyncedAt.slice(0, 16).replace("T", " ")} UTC`
-              : ""
-          }).`
-        )
-        .addButton((btn) =>
-          btn.setButtonText("Disconnect").onClick(async () => {
-            this.plugin.settings.apiKey = "";
-            this.plugin.settings.cloudSnippets = [];
-            this.plugin.settings.lastSyncedAt = "";
-            await this.plugin.saveSettings();
-            new Notice("Slashtype disconnected. Using local offline snippets.");
-            this.display();
-          })
-        );
-    }
-
-    new Setting(containerEl).setName("Snippets").setHeading();
-
-    new Setting(containerEl)
-      .setName("Add snippet")
-      .setDesc(
-        this.plugin.isConnected()
-          ? "Adds a new snippet to your connected Slashtype cloud library."
-          : `Offline mode holds up to ${FREE_LOCAL_LIMIT} local snippets (${this.plugin.settings.localSnippets.length}/${FREE_LOCAL_LIMIT} used).`
-      )
-      .addButton((btn) =>
-        btn.setButtonText("New snippet").onClick(() => {
-          this.openNewSnippetModal();
-        })
-      );
-
-    const listEl = containerEl.createDiv({ cls: "slashtype-snippet-list" });
-    const snippets = this.plugin.getActiveSnippets();
-    for (const s of snippets) {
-      const row = listEl.createDiv({ cls: "slashtype-snippet-row" });
-      const meta = row.createDiv({ cls: "slashtype-snippet-meta" });
-      meta.createSpan({ cls: "slashtype-snippet-keyword", text: s.keyword });
-      if (s.name && s.name !== s.keyword) {
-        meta.createSpan({ cls: "slashtype-snippet-name", text: s.name });
-      }
-      meta.createDiv({ cls: "slashtype-snippet-preview", text: s.text });
-
-      if (!this.plugin.isConnected()) {
-        const delBtn = row.createEl("button", { text: "Remove" });
-        delBtn.addEventListener("click", () => {
-          void (async () => {
-            await this.plugin.deleteLocalSnippet(s.keyword);
-            this.display();
-          })();
-        });
-      }
-    }
   }
 }
