@@ -42,3 +42,8 @@ If you want to sync one snippet library across Obsidian and your other apps, you
 
 MIT — see [LICENSE](LICENSE).
 - **More Slashtype plugins:** [SiYuan](https://slashtype.co/siyuan) · [Flow Launcher (Windows)](https://github.com/founden-bot/slashtype-flow-launcher) · [PopClip (Mac)](https://slashtype.co/download/Slashtype.popclipextz)
+
+## Switching from TextExpander, Magical, or PhraseExpress?
+
+- **1-click local import:** Convert TextExpander CSV, Raycast JSON, Alfred, Espanso YAML, or PhraseExpress exports directly in your browser at [slashtype.co/import-snippets](https://slashtype.co/import-snippets).
+- **Pricing (no per-seat renewals):** 20 snippets free forever offline · **$39 once** Personal Lifetime (up to 5 Mac/Windows computers) · **$99/year flat Team Starter** (up to 10 computers, introductory rate through 31 March 2027) · **$240/year flat Team** (up to 25 computers). Compare 3-year costs at [slashtype.co/savings-calculator](https://slashtype.co/savings-calculator).
